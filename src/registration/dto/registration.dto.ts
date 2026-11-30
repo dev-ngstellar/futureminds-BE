@@ -17,12 +17,15 @@ import {
 } from 'class-validator';
 
 export enum RaceCategory {
-  KM_1_5 = '1.5 KM',
-  KM_3 = '3 KM',
+  KM_10 = '10 KM',
   KM_5 = '5 KM',
+  KM_3 = '3 KM',
+  KM_1_5 = '1.5 KM',
+  KM_10_ALT = '10KM',
   KM_5_ALT = '5KM',
   KM_3_ALT = '3KM',
   KM_1_5_ALT = '1.5KM',
+  KM_10_NUM = '10',
   KM_5_NUM = '5',
   KM_3_NUM = '3',
   KM_1_5_NUM = '1.5',

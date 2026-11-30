@@ -227,6 +227,9 @@ export class RegistrationService {
     } {
         const cat = category.toUpperCase().replace(/\s/g, '');
 
+        if (cat === '10KM' || cat === '10' || cat === 'KM_10')
+            return { dbValue: RaceCategory.KM_10, amount: RaceAmount.KM_10, display: '10 KM' };
+
         if (cat === '5KM' || cat === '5' || cat === 'KM_5')
             return { dbValue: RaceCategory.KM_5, amount: RaceAmount.KM_5, display: '5 KM' };
 
@@ -244,6 +247,7 @@ export class RegistrationService {
     // 🔧 FORMAT CATEGORY FOR DISPLAY
     public formatRaceCategory(dbValue: string): string {
         switch (dbValue) {
+            case RaceCategory.KM_10: return RaceCategory.KM_10;
             case RaceCategory.KM_5: return RaceCategory.KM_5;
             case RaceCategory.KM_3: return RaceCategory.KM_3;
             case RaceCategory.KM_1_5: return RaceCategory.KM_1_5;
