@@ -12,6 +12,7 @@ import { EntityMapper } from '../../common/utils/entity.mapper.service';
 import { UpdateRegistrationDto } from '../dto/update-registration.dto';
 import { RegistrationMapper } from '../../common/utils/registration.mapper.service';
 import { ErrorCode, ErrorMessages } from '../../common/error-code';
+import { RaceCategoryAmountMap } from '../../common/enums/race-category.enum';
 
 
 @Injectable()
@@ -301,6 +302,8 @@ export class RegistrationRepository {
                 baseNumber = 3100;
             } else if (norm.includes('5')) {
                 baseNumber = 5100;
+            } else if (norm.includes('8')) {
+                baseNumber = 8100;
             } else {
                 baseNumber = 1000;
             }
@@ -584,6 +587,20 @@ export class RegistrationRepository {
                     const normNew = RegistrationMapper.normalizeRaceCategory(data.raceCategory);
                     const normExisting = RegistrationMapper.normalizeRaceCategory(existing.raceCategory);
                     if (normNew !== normExisting) {
+                        const dbCat = await tx.raceCategoryConfig.findUnique({
+                            where: { code: normNew },
+                        });
+                        const resolvedAmount = dbCat && dbCat.isActive
+                            ? Number(dbCat.amount)
+                            : RaceCategoryAmountMap[normNew];
+
+                        if (!resolvedAmount || resolvedAmount <= 0) {
+                            throw new HttpException(
+                                'Invalid or discontinued race category',
+                                HttpStatus.BAD_REQUEST,
+                            );
+                        }
+
                         // Concurrency guard: update only if paymentStatus != 'PAID'
                         const categoryUpdateResult = await tx.registration.updateMany({
                             where: {
@@ -592,6 +609,7 @@ export class RegistrationRepository {
                             },
                             data: {
                                 raceCategory: updatedData.raceCategory,
+                                amount: resolvedAmount,
                             },
                         });
 

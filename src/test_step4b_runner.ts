@@ -128,14 +128,14 @@ async function runTests() {
         console.log('\n--- 1. ATOMIC REFERENCE NUMBER SEQUENCE BASES ---');
 
         await prisma.$transaction(async (tx) => {
-            const ref1_5k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_1_5);
-            assert(ref1_5k === '1101', '1.5 KM base reference number allocation', `Got: ${ref1_5k}, expected: 1101`);
+            const ref3k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_3);
+            assert(ref3k === '3101', '3K base reference number allocation', `Got: ${ref3k}, expected: 3101`);
 
-            const ref3k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_3);
-            assert(ref3k === '3101', '3 KM base reference number allocation', `Got: ${ref3k}, expected: 3101`);
+            const ref5k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
+            assert(ref5k === '5101', '5K base reference number allocation', `Got: ${ref5k}, expected: 5101`);
 
-            const ref5k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
-            assert(ref5k === '5101', '5 KM base reference number allocation', `Got: ${ref5k}, expected: 5101`);
+            const ref8k = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_8);
+            assert(ref8k === '8101', '8K base reference number allocation', `Got: ${ref8k}, expected: 8101`);
         });
 
         // =========================================================================
@@ -145,7 +145,7 @@ async function runTests() {
 
         // Create a record with referenceNumber '5109'
         const reg5109 = await prisma.registration.create({
-            data: makeTestRegData('5109', RaceCategory.KM_5, 400, {
+            data: makeTestRegData('5109', RaceCategory.K_5, 499, {
                 referenceNumber: '5109',
                 paymentStatus: 'PAID',
                 finalRegistration: true,
@@ -153,7 +153,7 @@ async function runTests() {
         });
 
         await prisma.$transaction(async (tx) => {
-            const nextRef = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+            const nextRef = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
             assert(nextRef === '5110', 'Numerical order increments past 5109 to 5110', `Got: ${nextRef}, expected: 5110 (proves no string sorting bug)`);
         });
 
@@ -165,12 +165,12 @@ async function runTests() {
         // =========================================================================
         console.log('\n--- 3. CONCURRENT REFERENCE NUMBER ALLOCATION SAFETY ---');
 
-        // Execute 5 simultaneous transactions attempting to allocate for 5 KM
+        // Execute 5 simultaneous transactions attempting to allocate for 5K
         const concurrentAllocations = await Promise.all([
             prisma.$transaction(async (tx) => {
-                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
                 await tx.registration.create({
-                    data: makeTestRegData('c1', RaceCategory.KM_5, 400, {
+                    data: makeTestRegData('c1', RaceCategory.K_5, 499, {
                         referenceNumber: num,
                         paymentStatus: 'PAID',
                         finalRegistration: true,
@@ -179,9 +179,9 @@ async function runTests() {
                 return num;
             }),
             prisma.$transaction(async (tx) => {
-                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
                 await tx.registration.create({
-                    data: makeTestRegData('c2', RaceCategory.KM_5, 400, {
+                    data: makeTestRegData('c2', RaceCategory.K_5, 499, {
                         referenceNumber: num,
                         paymentStatus: 'PAID',
                         finalRegistration: true,
@@ -190,9 +190,9 @@ async function runTests() {
                 return num;
             }),
             prisma.$transaction(async (tx) => {
-                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
                 await tx.registration.create({
-                    data: makeTestRegData('c3', RaceCategory.KM_5, 400, {
+                    data: makeTestRegData('c3', RaceCategory.K_5, 499, {
                         referenceNumber: num,
                         paymentStatus: 'PAID',
                         finalRegistration: true,
@@ -201,9 +201,9 @@ async function runTests() {
                 return num;
             }),
             prisma.$transaction(async (tx) => {
-                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
                 await tx.registration.create({
-                    data: makeTestRegData('c4', RaceCategory.KM_5, 400, {
+                    data: makeTestRegData('c4', RaceCategory.K_5, 499, {
                         referenceNumber: num,
                         paymentStatus: 'PAID',
                         finalRegistration: true,
@@ -212,9 +212,9 @@ async function runTests() {
                 return num;
             }),
             prisma.$transaction(async (tx) => {
-                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.KM_5);
+                const num = await regRepo.getNextReferenceNumberAtomic(tx, RaceCategory.K_5);
                 await tx.registration.create({
-                    data: makeTestRegData('c5', RaceCategory.KM_5, 400, {
+                    data: makeTestRegData('c5', RaceCategory.K_5, 499, {
                         referenceNumber: num,
                         paymentStatus: 'PAID',
                         finalRegistration: true,
@@ -239,9 +239,82 @@ async function runTests() {
         // =========================================================================
         console.log('\n--- 4. SECURE PAYMENT ORDER CREATION ---');
 
-        // Create a fresh pending registration
+        // Create fresh pending registrations for 3K, 5K, 8K
+        const reg3k = await regService.createRegistration({
+            name: 'Test Three K',
+            email: 'test_3k_flow@example.com',
+            mobileNumber: '9123456703',
+            gender: 'Male' as any,
+            dateOfBirth: '1995-01-01',
+            age: 31,
+            presentAddress: '123 Avadi Main Rd',
+            state: 'Tamil Nadu',
+            city: 'Chennai',
+            pincode: '600054',
+            tshirtSize: 'M',
+            raceCategory: '3K' as any,
+            emergencyContactName: 'Emergency 3K',
+            emergencyContactMobile: '9888888803',
+            emergencyContactRelationship: 'Father' as any,
+            waiverAccepted: true,
+        });
+        assert(reg3k.amount === 399 && reg3k.raceCategory === '3K Run', 'createRegistration resolves 3K to ₹399 from DB', `Amount: ${reg3k.amount}, Category: ${reg3k.raceCategory}`);
+
+        const order3k = await paymentService.createOrder(reg3k.id);
+        assert(order3k.amount === 39900, '3K Razorpay order amount is 39900 paise (₹399)', `amount: ${order3k.amount}`);
+
+        const reg8k = await regService.createRegistration({
+            name: 'Test Eight K',
+            email: 'test_8k_flow@example.com',
+            mobileNumber: '9123456708',
+            gender: 'Female' as any,
+            dateOfBirth: '1994-03-10',
+            age: 32,
+            presentAddress: '123 Avadi Main Rd',
+            state: 'Tamil Nadu',
+            city: 'Chennai',
+            pincode: '600054',
+            tshirtSize: 'L',
+            raceCategory: '8K' as any,
+            emergencyContactName: 'Emergency 8K',
+            emergencyContactMobile: '9888888808',
+            emergencyContactRelationship: 'Mother' as any,
+            waiverAccepted: true,
+        });
+        assert(reg8k.amount === 599 && reg8k.raceCategory === '8K Run', 'createRegistration resolves 8K to ₹599 from DB', `Amount: ${reg8k.amount}, Category: ${reg8k.raceCategory}`);
+
+        const order8k = await paymentService.createOrder(reg8k.id);
+        assert(order8k.amount === 59900, '8K Razorpay order amount is 59900 paise (₹599)', `amount: ${order8k.amount}`);
+
+        // Verify legacy/removed categories (10 KM, 1.5 KM) are rejected
+        let legacyRejected = false;
+        try {
+            await regService.createRegistration({
+                name: 'Test Legacy',
+                email: 'test_legacy_flow@example.com',
+                mobileNumber: '9123456700',
+                gender: 'Male' as any,
+                dateOfBirth: '1994-03-10',
+                age: 32,
+                presentAddress: '123 Avadi Main Rd',
+                state: 'Tamil Nadu',
+                city: 'Chennai',
+                pincode: '600054',
+                tshirtSize: 'L',
+                raceCategory: '10 KM' as any,
+                emergencyContactName: 'Emergency Legacy',
+                emergencyContactMobile: '9888888800',
+                emergencyContactRelationship: 'Father' as any,
+                waiverAccepted: true,
+            });
+        } catch (e: any) {
+            legacyRejected = e.getStatus?.() === 400;
+        }
+        assert(legacyRejected, 'createRegistration rejects discontinued 10 KM category with 400 Bad Request');
+
+        // Create a fresh pending 5K registration (tampered DB amount test verifies createOrder overwrites with DB 499)
         const reg4 = await prisma.registration.create({
-            data: makeTestRegData('order', RaceCategory.KM_5, 400),
+            data: makeTestRegData('order', RaceCategory.K_5, 100),
         });
 
         // 4.1 Non-existent registration ID rejected with 404
@@ -253,21 +326,21 @@ async function runTests() {
         }
         assert(err404, 'createOrder rejects non-existent registration with 404');
 
-        // 4.2 Valid registration creates order with server-calculated amount
+        // 4.2 Valid registration creates order with DB-calculated amount (49900 paise)
         const orderResult = await paymentService.createOrder(reg4.id);
         assert(Boolean(orderResult.orderId), 'createOrder returns valid orderId', `orderId: ${orderResult.orderId}`);
-        assert(orderResult.amount === 40000, 'createOrder uses server-authoritative amount in paise (400 -> 40000)', `amount: ${orderResult.amount}`);
+        assert(orderResult.amount === 49900, 'createOrder enforces DB price in paise for 5K (499 -> 49900)', `amount: ${orderResult.amount}`);
 
         // Verify Payment record created in DB
         const paymentRow = await prisma.payment.findFirst({
             where: { razorpayOrderId: orderResult.orderId },
         });
         assert(Boolean(paymentRow), 'Payment record created with PENDING status', `status: ${paymentRow?.status}, amount: ${paymentRow?.amount}`);
-        assert(paymentRow?.amount === 400, 'Payment record stores exact registration amount (₹400)');
+        assert(paymentRow?.amount === 499, 'Payment record stores exact DB amount (₹499)');
 
         // 4.3 Cancelled registration rejected with 400
         const regCancelled = await prisma.registration.create({
-            data: makeTestRegData('cancelled', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('cancelled', RaceCategory.K_3, 399, {
                 paymentStatus: 'CANCELLED',
             }),
         });
@@ -400,7 +473,7 @@ async function runTests() {
 
         // 7.2 Webhook finalizes a PENDING order via order.paid
         const regWebhook = await prisma.registration.create({
-            data: makeTestRegData('webhook', RaceCategory.KM_3, 350),
+            data: makeTestRegData('webhook', RaceCategory.K_3, 399),
         });
 
         const whOrder = await paymentService.createOrder(regWebhook.id);
@@ -444,7 +517,7 @@ async function runTests() {
 
         // 7.4 Webhook payment.failed event handling
         const regFailed = await prisma.registration.create({
-            data: makeTestRegData('failed', RaceCategory.KM_1_5, 350),
+            data: makeTestRegData('failed', RaceCategory.K_8, 599),
         });
 
         const failedOrder = await paymentService.createOrder(regFailed.id);
@@ -485,7 +558,7 @@ async function runTests() {
 
         // 8.2 Soft-cancelling a PENDING registration with payment records succeeds
         const regPendingToCancel = await prisma.registration.create({
-            data: makeTestRegData('pending_cancel', RaceCategory.KM_3, 350),
+            data: makeTestRegData('pending_cancel', RaceCategory.K_3, 399),
         });
         await paymentService.createOrder(regPendingToCancel.id);
         await regService.deleteRegistration(regPendingToCancel.id);

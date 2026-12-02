@@ -109,3 +109,18 @@ model Webhook {
   @@index([razorpayOrderId])
   @@index([razorpayPaymentId])
 }
+
+model RaceCategoryConfig {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  distance    String
+  amount      Float
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  ageLimit    String?
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

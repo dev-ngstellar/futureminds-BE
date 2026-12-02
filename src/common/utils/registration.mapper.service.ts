@@ -88,12 +88,12 @@ export class RegistrationMapper {
         const cat = category
             .toString()
             .toUpperCase()
-            .replace(/\s/g, '');
+            .replace(/\s+/g, '');
 
-        if (cat === '5KM' || cat === '5' || cat === 'KM_5') return 'KM_5';
-        if (cat === '3KM' || cat === '3' || cat === 'KM_3') return 'KM_3';
-        if (cat === '1.5KM' || cat === '1.5' || cat === 'KM_1_5') return 'KM_1_5';
+        if (cat === '3K' || cat === '3KRUN' || cat === '3' || cat === 'K_3') return '3K';
+        if (cat === '5K' || cat === '5KRUN' || cat === '5' || cat === 'K_5') return '5K';
+        if (cat === '8K' || cat === '8KRUN' || cat === '8' || cat === 'K_8') return '8K';
 
-        return cat;
+        return category.toString().trim();
     }
 }

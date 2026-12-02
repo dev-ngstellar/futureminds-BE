@@ -1,12 +1,16 @@
 import { Controller, Get } from '@nestjs/common';
+import { PrismaService } from './prisma/prisma.service';
+import { RaceAmount, RaceCategory } from './common/enums/race-category.enum';
 
 @Controller()
 export class AppController {
+    constructor(private readonly prisma: PrismaService) { }
+
     @Get()
     getHealth() {
         return {
             status: 'ok',
-            message: 'Avadi Marathon 2027 Backend API',
+            message: 'Avadi Marathon Backend API',
             timestamp: new Date().toISOString(),
             version: '1.0.0',
         };
@@ -21,9 +25,61 @@ export class AppController {
         };
     }
 
-    // ✅ DYNAMIC MARATHON EVENT METADATA
+    // ✅ DYNAMIC MARATHON EVENT METADATA (Reads active categories & fees from PostgreSQL)
     @Get('marathon/config')
-    getMarathonConfig() {
+    async getMarathonConfig() {
+        let categories: Array<{
+            code: string;
+            display: string;
+            distance: string;
+            amount: number;
+            ageLimit?: string | null;
+            description?: string | null;
+        }> = [];
+
+        try {
+            const dbCategories = await this.prisma.raceCategoryConfig.findMany({
+                where: { isActive: true },
+                orderBy: { sortOrder: 'asc' },
+            });
+
+            if (dbCategories && dbCategories.length > 0) {
+                categories = dbCategories.map((cat) => ({
+                    code: cat.code,
+                    display: cat.name,
+                    distance: cat.distance,
+                    amount: Number(cat.amount),
+                    ageLimit: cat.ageLimit,
+                    description: cat.description,
+                }));
+            }
+        } catch {
+            // Safe fallback if table not migrated yet in an isolated test environment
+        }
+
+        if (categories.length === 0) {
+            categories = [
+                {
+                    code: RaceCategory.K_3,
+                    display: '3K Run',
+                    distance: '3K',
+                    amount: RaceAmount.K_3,
+                },
+                {
+                    code: RaceCategory.K_5,
+                    display: '5K Run',
+                    distance: '5K',
+                    amount: RaceAmount.K_5,
+                },
+                {
+                    code: RaceCategory.K_8,
+                    display: '8K Run',
+                    distance: '8K',
+                    amount: RaceAmount.K_8,
+                },
+            ];
+        }
+
         return {
             status: 'ok',
             data: {
@@ -38,26 +94,7 @@ export class AppController {
                 reportingTime: '05:00 AM',
                 isRegistrationOpen: true,
                 contactPerson: 'Dr. Ramesh Nivash, BE, MBA, MA, MSc',
-                categories: [
-                    {
-                        code: '10 KM',
-                        display: '10 KM Run',
-                        distance: '10 KM',
-                        amount: 600,
-                    },
-                    {
-                        code: '5 KM',
-                        display: '5 KM Run',
-                        distance: '5 KM',
-                        amount: 400,
-                    },
-                    {
-                        code: '3 KM',
-                        display: '3 KM Fun Run',
-                        distance: '3 KM',
-                        amount: 350,
-                    },
-                ],
+                categories,
             },
         };
     }

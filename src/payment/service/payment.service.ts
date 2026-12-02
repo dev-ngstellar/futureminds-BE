@@ -15,6 +15,8 @@ import { PaymentEntity } from '../entity/payment.entity';
 import { EntityMapper } from '../../common/utils/entity.mapper.service';
 import { VerifyPaymentDto } from '../dto/verify-payment.dto';
 import { ErrorCode, ErrorMessages } from '../../common/error-code';
+import { RaceCategoryAmountMap } from '../../common/enums/race-category.enum';
+import { RegistrationMapper } from '../../common/utils/registration.mapper.service';
 const Razorpay = require('razorpay');
 
 @Injectable()
@@ -56,10 +58,20 @@ export class PaymentService {
                 );
             }
 
-            // 2. State Validation: Reject invalid, already-paid, or cancelled
+            // 2. State Validation & Duplicate Payment Prevention
             if (registration.finalRegistration === true || registration.paymentStatus === 'PAID') {
                 throw new HttpException(
                     'Registration is already paid and confirmed',
+                    HttpStatus.BAD_REQUEST,
+                );
+            }
+
+            const existingPaidPayment = await this.prisma.payment.findFirst({
+                where: { registrationId, status: 'PAID' },
+            });
+            if (existingPaidPayment) {
+                throw new HttpException(
+                    'Payment has already been completed for this registration',
                     HttpStatus.BAD_REQUEST,
                 );
             }
@@ -71,13 +83,45 @@ export class PaymentService {
                 );
             }
 
-            // 3. Determine payable amount from trusted registration record
-            const amount = registration.amount;
+            // 3. Authoritative Payable Amount from Database Category Config
+            const normalizedCategoryCode = RegistrationMapper.normalizeRaceCategory(registration.raceCategory);
+            let amount = 0;
+
+            try {
+                const dbCategory = await this.prisma.raceCategoryConfig.findUnique({
+                    where: { code: normalizedCategoryCode },
+                });
+
+                if (dbCategory) {
+                    if (!dbCategory.isActive) {
+                        throw new HttpException(
+                            `Race category "${registration.raceCategory}" is no longer open for new payments. Please register under 3K, 5K, or 8K.`,
+                            HttpStatus.BAD_REQUEST,
+                        );
+                    }
+                    amount = Number(dbCategory.amount);
+                }
+            } catch (catErr) {
+                if (catErr instanceof HttpException) throw catErr;
+                this.logger.warn(`Category DB lookup fallback: ${catErr?.message}`);
+            }
+
+            if (!amount || amount <= 0) {
+                amount = RaceCategoryAmountMap[normalizedCategoryCode] || 0;
+            }
+
             if (!amount || amount <= 0) {
                 throw new HttpException(
-                    'Payable amount for this registration is invalid',
+                    `Race category "${registration.raceCategory}" is inactive or invalid for payment. Please register under 3K, 5K, or 8K.`,
                     HttpStatus.BAD_REQUEST,
                 );
+            }
+
+            if (registration.amount !== amount) {
+                await this.prisma.registration.update({
+                    where: { id: registrationId },
+                    data: { amount, raceCategory: normalizedCategoryCode },
+                });
             }
 
             // 4. Create Razorpay order

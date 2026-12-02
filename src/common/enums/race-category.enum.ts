@@ -1,29 +1,26 @@
 export enum RaceCategory {
-    KM_10 = '10 KM',
-    KM_5 = '5 KM',
-    KM_3 = '3 KM',
-    KM_1_5 = '1.5 KM', // Retained for backwards compatibility with existing database records
+    K_3 = '3K',
+    K_5 = '5K',
+    K_8 = '8K',
 }
 
 export enum RaceAmount {
-    KM_10 = 600,
-    KM_5 = 400,
-    KM_3 = 350,
-    KM_1_5 = 350, // Retained for backwards compatibility
+    K_3 = 399,
+    K_5 = 499,
+    K_8 = 599,
 }
 
+export const RaceCategoryDisplayMap: Record<string, string> = {
+    [RaceCategory.K_3]: '3K Run',
+    [RaceCategory.K_5]: '5K Run',
+    [RaceCategory.K_8]: '8K Run',
+};
+
 export const RaceCategoryAmountMap: Record<string, number> = {
-    [RaceCategory.KM_10]: RaceAmount.KM_10,
-    [RaceCategory.KM_5]: RaceAmount.KM_5,
-    [RaceCategory.KM_3]: RaceAmount.KM_3,
-    [RaceCategory.KM_1_5]: RaceAmount.KM_1_5,
-    // Mapping for raw inputs provided in the request
-    '10KM': RaceAmount.KM_10,
-    '5KM': RaceAmount.KM_5,
-    '3KM': RaceAmount.KM_3,
-    '1.5KM': RaceAmount.KM_1_5,
-    '10': RaceAmount.KM_10,
-    '5': RaceAmount.KM_5,
-    '3': RaceAmount.KM_3,
-    '1.5': RaceAmount.KM_1_5,
+    [RaceCategory.K_3]: RaceAmount.K_3,
+    [RaceCategory.K_5]: RaceAmount.K_5,
+    [RaceCategory.K_8]: RaceAmount.K_8,
+    '3K RUN': RaceAmount.K_3,
+    '5K RUN': RaceAmount.K_5,
+    '8K RUN': RaceAmount.K_8,
 };

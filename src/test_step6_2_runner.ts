@@ -92,7 +92,7 @@ async function runStep6_2SafetyTests() {
 
         // Setup a PAID registration
         const paidReg = await prisma.registration.create({
-            data: makeTestRegData('paid_cancel', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('paid_cancel', RaceCategory.K_3, 399, {
                 paymentStatus: 'PAID',
                 finalRegistration: true,
                 referenceNumber: 'REF-PAID-001',
@@ -125,7 +125,7 @@ async function runStep6_2SafetyTests() {
 
         // Setup a PENDING registration
         const pendingReg = await prisma.registration.create({
-            data: makeTestRegData('pending_cancel', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('pending_cancel', RaceCategory.K_3, 399, {
                 paymentStatus: 'PENDING',
                 finalRegistration: false,
             }),
@@ -157,7 +157,7 @@ async function runStep6_2SafetyTests() {
 
         // TEST 5: Concurrency safety: Simulated simultaneous payment finalisation and cancellation attempt
         const concurrentReg = await prisma.registration.create({
-            data: makeTestRegData('concur_cancel', RaceCategory.KM_5, 400, {
+            data: makeTestRegData('concur_cancel', RaceCategory.K_5, 499, {
                 paymentStatus: 'PENDING',
                 finalRegistration: false,
             }),
@@ -195,7 +195,7 @@ async function runStep6_2SafetyTests() {
         console.log('\n--- PART 2: AMOUNT PROTECTION TESTS (PUT /registrations/admin/:id) ---');
 
         const amountTestReg = await prisma.registration.create({
-            data: makeTestRegData('amount_protect', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('amount_protect', RaceCategory.K_3, 399, {
                 paymentStatus: 'PAID',
                 finalRegistration: true,
             }),
@@ -231,8 +231,8 @@ async function runStep6_2SafetyTests() {
         const postAmountReg = await prisma.registration.findUnique({ where: { id: amountTestReg.id } });
         assertTest(
             7,
-            postAmountReg?.amount === 350,
-            'The registration amount remains unchanged (350) after an update attempt that included a modified amount',
+            postAmountReg?.amount === 399,
+            'The registration amount remains unchanged (399) after an update attempt that included a modified amount',
             `Stored amount: ${postAmountReg?.amount}`
         );
 
@@ -250,7 +250,7 @@ async function runStep6_2SafetyTests() {
             postPermittedReg?.emergencyContactName === 'New Guardian' &&
             postPermittedReg?.city === 'Coimbatore' &&
             postPermittedReg?.paymentStatus === 'PAID' &&
-            postPermittedReg?.amount === 350,
+            postPermittedReg?.amount === 399,
             'Permitted fields (name, emergency contact, city) successfully updated on PAID registration without error',
             `Name: "${postPermittedReg?.name}", City: "${postPermittedReg?.city}", Amount: ${postPermittedReg?.amount}, Status: ${postPermittedReg?.paymentStatus}`
         );
@@ -261,7 +261,7 @@ async function runStep6_2SafetyTests() {
         console.log('\n--- PART 3: RACE CATEGORY PROTECTION TESTS (PUT /registrations/admin/:id) ---');
 
         const catPaidReg = await prisma.registration.create({
-            data: makeTestRegData('cat_protect', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('cat_protect', RaceCategory.K_3, 399, {
                 paymentStatus: 'PAID',
                 finalRegistration: true,
             }),
@@ -271,7 +271,7 @@ async function runStep6_2SafetyTests() {
         let catChangeError: any = null;
         try {
             await regService.updateRegistration(catPaidReg.id, {
-                raceCategory: RaceCategory.KM_5,
+                raceCategory: RaceCategory.K_5 as any,
             });
         } catch (err) {
             catChangeError = err;
@@ -289,14 +289,14 @@ async function runStep6_2SafetyTests() {
         const postCatChangeReg = await prisma.registration.findUnique({ where: { id: catPaidReg.id } });
         assertTest(
             10,
-            postCatChangeReg?.raceCategory === 'KM_3' || postCatChangeReg?.raceCategory === '3 KM',
+            postCatChangeReg?.raceCategory === '3K',
             'The race category on a PAID registration remains unchanged after a failed category update attempt',
             `Current raceCategory: ${postCatChangeReg?.raceCategory}`
         );
 
         // Setup a PENDING registration for category update
         const catPendingReg = await prisma.registration.create({
-            data: makeTestRegData('cat_pending', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('cat_pending', RaceCategory.K_3, 399, {
                 paymentStatus: 'PENDING',
                 finalRegistration: false,
             }),
@@ -304,19 +304,19 @@ async function runStep6_2SafetyTests() {
 
         // TEST 11: Updating race category on a PENDING registration succeeds
         const updatePendingCatResult = await regService.updateRegistration(catPendingReg.id, {
-            raceCategory: RaceCategory.KM_5,
+            raceCategory: RaceCategory.K_8 as any,
         });
         const postPendingCatReg = await prisma.registration.findUnique({ where: { id: catPendingReg.id } });
         assertTest(
             11,
-            postPendingCatReg?.raceCategory === 'KM_5',
-            'Updating race category on a PENDING registration succeeds',
-            `New raceCategory in DB: ${postPendingCatReg?.raceCategory}`
+            postPendingCatReg?.raceCategory === '8K' && postPendingCatReg?.amount === 599,
+            'Updating race category on a PENDING registration succeeds and updates fee (3K -> 8K, ₹599)',
+            `New raceCategory in DB: ${postPendingCatReg?.raceCategory}, amount: ${postPendingCatReg?.amount}`
         );
 
         // TEST 12: Concurrency safety: Race category change rejected if payment finalises concurrently
         const catConcurrentReg = await prisma.registration.create({
-            data: makeTestRegData('cat_concur', RaceCategory.KM_3, 350, {
+            data: makeTestRegData('cat_concur', RaceCategory.K_3, 399, {
                 paymentStatus: 'PENDING',
                 finalRegistration: false,
             }),
@@ -331,7 +331,7 @@ async function runStep6_2SafetyTests() {
         let concurrentCatError: any = null;
         try {
             await regService.updateRegistration(catConcurrentReg.id, {
-                raceCategory: RaceCategory.KM_5,
+                raceCategory: RaceCategory.K_5 as any,
             });
         } catch (err) {
             concurrentCatError = err;
@@ -342,7 +342,7 @@ async function runStep6_2SafetyTests() {
             12,
             concurrentCatError instanceof HttpException &&
             concurrentCatError.getStatus() === 409 &&
-            (postConcurrentCatReg?.raceCategory === 'KM_3' || postConcurrentCatReg?.raceCategory === '3 KM'),
+            postConcurrentCatReg?.raceCategory === '3K',
             'Concurrency safety: Race category change rejected (409 Conflict) if payment finalises concurrently',
             `Status: ${concurrentCatError?.getStatus?.()}, raceCategory preserved: ${postConcurrentCatReg?.raceCategory}`
         );
@@ -353,7 +353,7 @@ async function runStep6_2SafetyTests() {
         console.log('\n--- PART 4: SERVER-SIDE UPDATE WHITELIST TESTS (PUT /registrations/admin/:id) ---');
 
         const systemFieldReg = await prisma.registration.create({
-            data: makeTestRegData('sys_fields', RaceCategory.KM_5, 400, {
+            data: makeTestRegData('sys_fields', RaceCategory.K_5, 499, {
                 paymentStatus: 'PENDING',
                 referenceNumber: 'MAR27-5K-0999',
                 razorpayOrderId: 'order_trusted_initial_001',

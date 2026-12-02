@@ -13,7 +13,7 @@ import { UpdateRegistrationDto } from '../dto/update-registration.dto';
 import { RegistrationRepository } from '../repository/registration.repository';
 import { PaymentService } from '../../payment/service/payment.service';
 import { RegistrationMapper } from '../../common/utils/registration.mapper.service';
-import { RaceCategory, RaceAmount } from '../../common/enums/race-category.enum';
+import { RaceCategory, RaceAmount, RaceCategoryDisplayMap } from '../../common/enums/race-category.enum';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 
@@ -62,15 +62,24 @@ export class RegistrationService {
     }
 
     // ✅ GET ALL
-    // registration.service.ts
     async getAllRegistrations(filters: any) {
         try {
             if (filters.raceCategory && typeof filters.raceCategory === 'string') {
                 const parts = filters.raceCategory.split(',').map((c) => c.trim());
-                const normalized = parts.map(
-                    (p) => this.normalizeRaceCategory(p).dbValue,
-                );
-                filters.raceCategory = normalized;
+                const expanded = new Set<string>();
+
+                for (const p of parts) {
+                    const norm = this.normalizeRaceCategory(p);
+                    if (norm.amount > 0) {
+                        expanded.add(norm.dbValue);
+                        expanded.add(norm.display);
+                    } else {
+                        // Preserve exact legacy filter queries (e.g. '1.5 KM', '3 KM', '5 KM')
+                        expanded.add(p);
+                    }
+                }
+
+                filters.raceCategory = Array.from(expanded);
             }
 
             return await this.registrationRepository.getAll(filters);
@@ -219,54 +228,88 @@ export class RegistrationService {
         }
     }
 
-    // 🔧 NORMALIZE CATEGORY
+    // 🔧 NORMALIZE ACTIVE CATEGORY (3K, 5K, 8K)
     private normalizeRaceCategory(category: string): {
         dbValue: string;
         amount: number;
         display: string;
     } {
-        const cat = category.toUpperCase().replace(/\s/g, '');
+        const cat = (category || '').toUpperCase().replace(/\s+/g, '');
 
-        if (cat === '10KM' || cat === '10' || cat === 'KM_10')
-            return { dbValue: RaceCategory.KM_10, amount: RaceAmount.KM_10, display: '10 KM' };
-
-        if (cat === '5KM' || cat === '5' || cat === 'KM_5')
-            return { dbValue: RaceCategory.KM_5, amount: RaceAmount.KM_5, display: '5 KM' };
-
-        if (cat === '3KM' || cat === '3' || cat === 'KM_3') {
-            return { dbValue: RaceCategory.KM_3, amount: RaceAmount.KM_3, display: '3 KM' };
+        if (cat === '3K' || cat === '3KRUN' || cat === '3' || cat === 'K_3') {
+            return { dbValue: RaceCategory.K_3, amount: RaceAmount.K_3, display: '3K Run' };
         }
 
-        if (cat === '1.5KM' || cat === '1.5' || cat === 'KM_1_5' || cat === 'KM_1.5') {
-            return { dbValue: RaceCategory.KM_1_5, amount: RaceAmount.KM_1_5, display: '1.5 KM' };
+        if (cat === '5K' || cat === '5KRUN' || cat === '5' || cat === 'K_5') {
+            return { dbValue: RaceCategory.K_5, amount: RaceAmount.K_5, display: '5K Run' };
+        }
+
+        if (cat === '8K' || cat === '8KRUN' || cat === '8' || cat === 'K_8') {
+            return { dbValue: RaceCategory.K_8, amount: RaceAmount.K_8, display: '8K Run' };
         }
 
         return { dbValue: category, amount: 0, display: category };
     }
 
-    // 🔧 FORMAT CATEGORY FOR DISPLAY
-    public formatRaceCategory(dbValue: string): string {
-        switch (dbValue) {
-            case RaceCategory.KM_10: return RaceCategory.KM_10;
-            case RaceCategory.KM_5: return RaceCategory.KM_5;
-            case RaceCategory.KM_3: return RaceCategory.KM_3;
-            case RaceCategory.KM_1_5: return RaceCategory.KM_1_5;
-            default: return dbValue;
+    // 🔧 AUTHORITATIVE DB + CONFIG CATEGORY LOOKUP
+    private async resolveActiveCategoryFromDb(categoryInput: string): Promise<{
+        dbValue: string;
+        amount: number;
+        display: string;
+    }> {
+        const normalized = this.normalizeRaceCategory(categoryInput);
+        if (!normalized.amount || normalized.amount <= 0) {
+            throw new HttpException(
+                'Invalid or discontinued race category. Active categories are 3K, 5K, and 8K.',
+                HttpStatus.BAD_REQUEST,
+            );
         }
+
+        try {
+            const dbCat = await this.prisma.raceCategoryConfig.findUnique({
+                where: { code: normalized.dbValue },
+            });
+
+            if (dbCat) {
+                if (!dbCat.isActive) {
+                    throw new HttpException(
+                        `Race category ${normalized.display} is currently closed for registration.`,
+                        HttpStatus.BAD_REQUEST,
+                    );
+                }
+                return {
+                    dbValue: dbCat.code,
+                    amount: Number(dbCat.amount),
+                    display: dbCat.name,
+                };
+            }
+        } catch (err) {
+            if (err instanceof HttpException) throw err;
+            this.logger.warn(`Fallback to static category config: ${err?.message}`);
+        }
+
+        return normalized;
+    }
+
+    // 🔧 FORMAT CATEGORY FOR DISPLAY (Active + Legacy Preservation)
+    public formatRaceCategory(dbValue: string): string {
+        if (!dbValue) return '';
+        if (RaceCategoryDisplayMap[dbValue]) {
+            return RaceCategoryDisplayMap[dbValue];
+        }
+        const upper = dbValue.toUpperCase().replace(/\s+/g, '');
+        if (upper === '3K' || upper === '3KRUN') return '3K Run';
+        if (upper === '5K' || upper === '5KRUN') return '5K Run';
+        if (upper === '8K' || upper === '8KRUN') return '8K Run';
+        return dbValue;
     }
 
     async createRegistration(dto: RegistrationDto) {
         this.logger.log(`Creating registration for ${dto.email}`);
 
         try {
-            // 1. Authoritative Category and Pricing Validation
-            const category = this.normalizeRaceCategory(dto.raceCategory);
-            if (!category.amount || category.amount <= 0) {
-                throw new HttpException(
-                    'Invalid or unrecognized race category',
-                    HttpStatus.BAD_REQUEST,
-                );
-            }
+            // 1. Authoritative Category and Database-Backed Pricing Validation
+            const category = await this.resolveActiveCategoryFromDb(dto.raceCategory);
 
             // 2. Normalize and Trim Text Inputs
             const trimmedName = dto.name.trim();
@@ -443,8 +486,8 @@ export class RegistrationService {
                         finalResult.registration.referenceNumber,
                         finalResult.registration.amount.toString(),
                         {
-                            name: 'Future Minds Foundation Marathon',
-                            venue: 'Ayyappanthangal, Chennai',
+                            name: 'Avadi Marathon 2027 (Future Minds Foundation)',
+                            venue: 'Avadi, Chennai, Tamil Nadu',
                             date: 'Sunday, 14 February 2027',
                             category: formattedCategory,
                             userName: finalResult.registration.name,
@@ -548,8 +591,8 @@ export class RegistrationService {
                         finalResult.registration.referenceNumber,
                         finalResult.registration.amount.toString(),
                         {
-                            name: 'Future Minds Foundation Marathon',
-                            venue: 'Ayyappanthangal, Chennai',
+                            name: 'Avadi Marathon 2027 (Future Minds Foundation)',
+                            venue: 'Avadi, Chennai, Tamil Nadu',
                             date: 'Sunday, 14 February 2027',
                             category: formattedCategory,
                             userName: finalResult.registration.name,

@@ -17,18 +17,12 @@ import {
 } from 'class-validator';
 
 export enum RaceCategory {
-  KM_10 = '10 KM',
-  KM_5 = '5 KM',
-  KM_3 = '3 KM',
-  KM_1_5 = '1.5 KM',
-  KM_10_ALT = '10KM',
-  KM_5_ALT = '5KM',
-  KM_3_ALT = '3KM',
-  KM_1_5_ALT = '1.5KM',
-  KM_10_NUM = '10',
-  KM_5_NUM = '5',
-  KM_3_NUM = '3',
-  KM_1_5_NUM = '1.5',
+  K_3 = '3K',
+  K_5 = '5K',
+  K_8 = '8K',
+  K_3_RUN = '3K Run',
+  K_5_RUN = '5K Run',
+  K_8_RUN = '8K Run',
 }
 
 export enum Gender {
@@ -113,7 +107,7 @@ export class RegistrationDto {
   @IsEnum(TshirtSize, { message: 'T-shirt size must be one of: XS, S, M, L, XL, XXL, XXXL' })
   tshirtSize: string;
 
-  @IsEnum(RaceCategory, { message: 'Race category must be a valid marathon category (1.5 KM, 3 KM, 5 KM)' })
+  @IsEnum(RaceCategory, { message: 'Race category must be one of the active marathon categories (3K, 5K, 8K)' })
   raceCategory: RaceCategory;
 
   @IsString({ message: 'Emergency contact name is required' })
